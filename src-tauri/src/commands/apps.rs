@@ -91,7 +91,7 @@ pub struct SeenApp {
 
 /// Full app history (live and gone, including ignored entries - the
 /// frontend decides what to show where).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_seen_apps(state: State<'_, AppState>) -> Result<Vec<SeenApp>, String> {
     let mixer = state.lock_mixer()?;
     Ok(snapshot_seen_apps(&mixer))

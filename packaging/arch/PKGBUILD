@@ -10,6 +10,7 @@ depends=('glibc' 'gcc-libs' 'glib2' 'gtk3' 'gdk-pixbuf2' 'cairo' 'dbus'
          'webkit2gtk-4.1' 'libsoup3' 'libpipewire' 'pipewire-pulse'
          'wireplumber' 'libmysofa' 'fftw' 'hicolor-icon-theme'
          'libayatana-appindicator')
+optdepends=('gtk-layer-shell: fullscreen volume overlays on compatible Wayland compositors')
 provides=('mixweave')
 conflicts=('sonux-bin' 'sonux')
 options=('!strip' '!debug')

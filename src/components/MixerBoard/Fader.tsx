@@ -30,6 +30,7 @@ export function Fader({ value, max, ariaLabel, onChange, defaultValue = 100 }: R
   const workRef = useRef<HTMLDivElement>(null);
   const interactRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ pointerId: number; y: number; frame: number } | null>(null);
   const wheelAccumulator = useRef(0);
   // Read fresh inside the native listener below without re-attaching it
   // (and losing wheelAccumulator's mid-gesture progress) on every value
@@ -37,16 +38,32 @@ export function Fader({ value, max, ariaLabel, onChange, defaultValue = 100 }: R
   const latest = useRef({ value, max, onChange });
   latest.current = { value, max, onChange };
 
-  const setFromEvent = useCallback(
-    (clientY: number) => {
-      const el = workRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const pct = Math.max(0, Math.min(1, 1 - (clientY - r.top) / r.height));
-      onChange(Math.round(pct * max));
-    },
-    [onChange, max],
-  );
+  const setFromPointer = useCallback((clientY: number) => {
+    const el = workRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.height === 0) return;
+    const fraction = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+    const current = latest.current;
+    const next = Math.round(fraction * current.max);
+    if (next !== current.value) current.onChange(next);
+  }, []);
+
+  const finishDrag = (pointerId: number, applyPending: boolean) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== pointerId) return;
+    drag.current = null;
+    if (current.frame !== 0) {
+      cancelAnimationFrame(current.frame);
+      if (applyPending) setFromPointer(current.y);
+    }
+    setDragging(false);
+  };
+
+  useEffect(() => () => {
+    if (drag.current?.frame) cancelAnimationFrame(drag.current.frame);
+    drag.current = null;
+  }, []);
 
   useEffect(() => {
     const el = interactRef.current;
@@ -111,6 +128,7 @@ export function Fader({ value, max, ariaLabel, onChange, defaultValue = 100 }: R
         })}
         onDoubleClick={() => onChange(Math.max(0, Math.min(max, defaultValue)))}
         onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current) return;
           // Pointer capture, not a manual dragging flag + window listeners:
           // once captured, every later move/up for this pointer is routed
           // here directly by the browser even if the cursor briefly leaves
@@ -118,14 +136,26 @@ export function Fader({ value, max, ariaLabel, onChange, defaultValue = 100 }: R
           // could lose that hand-off mid-drag, which read as the value
           // snapping back to an older position before catching up.
           event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { pointerId: event.pointerId, y: event.clientY, frame: 0 };
           setDragging(true);
-          setFromEvent(event.clientY);
+          setFromPointer(event.clientY);
         }}
         onPointerMove={(event) => {
-          if (event.buttons === 1) setFromEvent(event.clientY);
+          const current = drag.current;
+          if (!current || event.pointerId !== current.pointerId) return;
+          current.y = event.clientY;
+          // High-rate mice can deliver several events per display frame.
+          // Read layout and update the mixer once with the latest position.
+          if (current.frame === 0) {
+            current.frame = requestAnimationFrame(() => {
+              current.frame = 0;
+              setFromPointer(current.y);
+            });
+          }
         }}
-        onPointerUp={() => setDragging(false)}
-        onPointerCancel={() => setDragging(false)}
+        onPointerUp={(event) => finishDrag(event.pointerId, true)}
+        onPointerCancel={(event) => finishDrag(event.pointerId, false)}
+        onLostPointerCapture={(event) => finishDrag(event.pointerId, false)}
       >
         <div className="fader-work" ref={workRef}>
           <div className="fader-ticks" aria-hidden="true">

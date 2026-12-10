@@ -1,3 +1,4 @@
+import { ShortcutFallbackModal } from "./components/ShortcutFallbackModal";
 import { UpdateBanner } from "./components/Updates";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
@@ -241,6 +242,7 @@ export default function App() {
       </div>
 
       <OnboardingModal />
+      <ShortcutFallbackModal />
       <Tooltip />
       <ResizeHandles />
     </div>

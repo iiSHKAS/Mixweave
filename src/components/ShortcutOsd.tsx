@@ -31,10 +31,8 @@ function segmentColor(index: number, max: number): string {
  * changes: slides in from the right edge, centered vertically, then fades
  * back out on its own. Purely a notification - it has no controls.
  *
- * Only ever mounted in the dedicated, always-on-top "osd" window overlay.rs
- * opens on X11 (see main.tsx's `?osd=1` branch) - GNOME/Wayland gets the
- * same popup from the Shell extension in gnome_osd_extension.rs instead,
- * and there is deliberately no in-window fallback for anything else.
+ * Mounted in the dedicated OSD window on X11 and layer-shell Wayland
+ * desktops. On GNOME Wayland the Shell extension draws the popup.
  * useGlobalShortcuts emits a "shortcut-osd" event on every mute/volume
  * change, and this is the only place that turns that into the popup. */
 export function ShortcutOsd() {

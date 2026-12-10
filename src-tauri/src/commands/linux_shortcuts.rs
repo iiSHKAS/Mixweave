@@ -5,9 +5,10 @@
 //! "custom keybinding" mechanism (Settings > Keyboard > Custom Shortcuts) runs
 //! an arbitrary command on a system-wide key press regardless of focus, and
 //! has existed since GNOME 3 with no portal/version gate. We drive that
-//! mechanism through `gsettings` and let GNOME re-invoke our own binary with
-//! `--shortcut <action>`; `tauri-plugin-single-instance` hands that back to
-//! the already-running instance instead of starting a second one.
+//! mechanism through `gsettings`. GNOME sends `--shortcut <action>` directly
+//! to the existing single-instance D-Bus endpoint via gdbus, avoiding full
+//! application startup on each press. Launching the binary is a cold-start
+//! fallback only.
 
 use std::collections::HashMap;
 use std::process::Command;
@@ -28,8 +29,8 @@ pub enum ShortcutBackend {
     /// Wayland on GNOME: drive shortcuts through `gsettings` custom
     /// keybindings instead of the plugin grab.
     GnomeWayland,
-    /// Wayland on a desktop we have no native fallback for yet: keep the
-    /// existing focus-only behavior rather than fail loudly.
+    /// Wayland without a supported native integration. The frontend offers
+    /// opt-in evdev access; an XWayland grab is not global on this desktop.
     Unsupported,
 }
 
@@ -59,6 +60,27 @@ pub fn detect_shortcut_backend() -> ShortcutBackend {
         ShortcutBackend::GnomeWayland
     } else {
         ShortcutBackend::Unsupported
+    }
+}
+
+/// Development-only failure injection; never alters desktop detection or OSD.
+#[tauri::command]
+pub fn shortcut_failure_simulated() -> bool {
+    simulation_enabled(cfg!(debug_assertions), std::env::var("MIXWEAVE_SIMULATE_SHORTCUT_FAILURE").ok().as_deref())
+}
+
+fn simulation_enabled(debug_build: bool, value: Option<&str>) -> bool {
+    debug_build && value == Some("1")
+}
+
+#[cfg(test)]
+mod simulation_tests {
+    #[test]
+    fn simulation_is_explicit_and_disabled_in_release() {
+        assert!(super::simulation_enabled(true, Some("1")));
+        assert!(!super::simulation_enabled(false, Some("1")));
+        assert!(!super::simulation_enabled(true, None));
+        assert!(!super::simulation_enabled(true, Some("0")));
     }
 }
 
@@ -220,6 +242,65 @@ fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+/// Send directly to the single-instance D-Bus endpoint already owned by
+/// Tauri. Starting the full executable first initializes PipeWire/GTK (and
+/// mounts an AppImage) for every key press. Keep that path only for cold start
+/// or systems without gdbus. Both shell and GVariant values are quoted.
+fn shortcut_command(binary: &str, action: &str, identifier: &str) -> String {
+    let service = format!("{identifier}.SingleInstance");
+    let object = format!("/{}", service.replace('.', "/").replace('-', "_"));
+    let argv = gvariant_string_array(&["mixweave".into(), "--shortcut".into(), action.into()]);
+    let relay = format!(
+        "gdbus call --session --timeout 1 --dest {} --object-path {} --method org.SingleInstance.DBus.ExecuteCallback {} '' >/dev/null 2>&1 || exec {} --shortcut {}",
+        shell_quote(&service), shell_quote(&object), shell_quote(&argv),
+        shell_quote(binary), shell_quote(action),
+    );
+    format!("sh -c {}", shell_quote(&relay))
+}
+
+#[cfg(test)]
+mod relay_tests {
+    use super::*;
+
+    #[test]
+    fn relay_uses_the_configured_single_instance_endpoint() {
+        let command = shortcut_command("/opt/Mixweave.AppImage", "channel:sink_game:mute", "dev.sonux.audio");
+        assert!(command.contains("dev.sonux.audio.SingleInstance"));
+        assert!(command.contains("/dev/sonux/audio/SingleInstance"));
+        assert!(command.contains("org.SingleInstance.DBus.ExecuteCallback"));
+        assert!(command.contains("|| exec /opt/Mixweave.AppImage --shortcut channel:sink_game:mute"));
+    }
+
+    #[test]
+    fn relay_and_cold_start_preserve_arguments_without_shell_expansion() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("arguments");
+        let fake_dbus = dir.path().join("gdbus");
+        let binary = dir.path().join("PC games Mixweave's.AppImage");
+        std::fs::write(&fake_dbus, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$RELAY_LOG\"\nexit \"$RELAY_STATUS\"\n").unwrap();
+        std::fs::write(&binary, "#!/bin/sh\nprintf '%s\\n' fallback \"$@\" > \"$RELAY_LOG\"\n").unwrap();
+        for file in [&fake_dbus, &binary] {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let action = "channel:Bob's $(false);:mute";
+        let command = shortcut_command(binary.to_str().unwrap(), action, "dev.sonux.audio");
+        for status in ["0", "1"] {
+            assert!(Command::new("sh").args(["-c", &command])
+                .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+                .env("RELAY_LOG", &log).env("RELAY_STATUS", status)
+                .status().unwrap().success());
+            let recorded = std::fs::read_to_string(&log).unwrap();
+            if status == "0" {
+                assert!(recorded.contains(&gvariant_string_array(&["mixweave".into(), "--shortcut".into(), action.into()])));
+                assert!(!recorded.starts_with("fallback"));
+            } else {
+                assert_eq!(recorded, format!("fallback\n--shortcut\n{action}\n"));
+            }
+        }
+    }
+}
+
 fn gvariant_string_array(values: &[String]) -> String {
     let items: Vec<String> = values.iter().map(|v| gvariant_string(v)).collect();
     format!("[{}]", items.join(", "))
@@ -319,6 +400,7 @@ fn ensure_media_keys_daemon_running() {
 /// and replaced on the very next call, e.g. right after Mixweave starts.
 #[tauri::command]
 pub fn sync_gnome_shortcuts(
+    app: tauri::AppHandle,
     enabled: bool,
     bindings: HashMap<String, String>,
 ) -> Result<(), String> {
@@ -332,6 +414,9 @@ pub fn sync_gnome_shortcuts(
         // raced the system's own one over the same global keybinding grab
         // and brought down the whole Wayland session.
         ensure_media_keys_daemon_running();
+        if !media_keys_daemon_active() {
+            return Err("GNOME media-keys service is unavailable; global shortcuts could not be activated.".into());
+        }
     }
     let binary = binary_command()?;
     let existing = current_custom_keybindings();
@@ -345,6 +430,7 @@ pub fn sync_gnome_shortcuts(
     if enabled {
         for (action, shortcut) in &bindings {
             let Some(accelerator) = to_gtk_accelerator(shortcut) else {
+                apply_errors.push(format!("{action}: unsupported shortcut {shortcut}"));
                 continue;
             };
             // Per-channel actions look like "channel:sink_game:mute"; dconf
@@ -354,7 +440,7 @@ pub fn sync_gnome_shortcuts(
             let path = format!("{PATH_PREFIX}{}/", sanitize_path_segment(action));
             let schema_arg = format!("{CUSTOM_KEYBINDING_SCHEMA}:{path}");
             let name = format!("Mixweave: {action}");
-            let command = format!("{} --shortcut {action}", shell_quote(&binary));
+            let command = shortcut_command(&binary, action, &app.config().identifier);
             let result = run_gsettings(&["set", &schema_arg, "name", &gvariant_string(&name)])
                 .and_then(|()| {
                     run_gsettings(&["set", &schema_arg, "command", &gvariant_string(&command)])

@@ -12,6 +12,33 @@ use crate::state::AppState;
 
 const RESTART_PARENT_ARG: &str = "--sink-restart-parent";
 
+#[cfg(target_os = "linux")]
+static DEV_RESTART_PENDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+pub(crate) fn finish_dev_run(exit_code: i32) -> ! {
+    use std::os::unix::process::CommandExt;
+    use std::sync::atomic::Ordering;
+
+    if DEV_RESTART_PENDING.load(Ordering::Acquire) {
+        // Cargo supervises this PID, and the Tauri CLI stops Vite when the
+        // supervised process exits. Re-exec after GTK's normal exit cleanup
+        // to keep the development server and terminal alive.
+        let result = std::env::current_exe().map(|executable| {
+            Command::new(normalize_restart_executable(executable))
+                .args(current_args_without_restart_marker())
+                .exec()
+        });
+        let error = match result {
+            Ok(error) | Err(error) => error,
+        };
+        eprintln!("mixweave: development restart failed: {error}");
+        std::process::exit(1);
+    }
+    std::process::exit(exit_code);
+}
+
 #[tauri::command]
 pub(crate) fn get_language_pack_catalog() -> crate::language_packs::LanguagePackCatalog {
     crate::language_packs::catalog()
@@ -144,11 +171,18 @@ fn spawn_systemd_replacement(executable: &std::path::Path) -> Result<(), String>
         "WAYLAND_DISPLAY",
         "XAUTHORITY",
         "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_STATE_HOME",
         "DBUS_SESSION_BUS_ADDRESS",
         "XDG_SESSION_TYPE",
         "XDG_CURRENT_DESKTOP",
         "MIXWEAVE_GDK_BACKEND",
         "WEBKIT_DISABLE_DMABUF_RENDERER",
+        "PIPEWIRE_REMOTE",
+        "PIPEWIRE_RUNTIME_DIR",
+        "PULSE_SERVER",
     ] {
         if let Some(value) = std::env::var_os(name) {
             let mut argument = OsString::from(format!("--setenv={name}="));
@@ -648,6 +682,13 @@ pub fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
     let _update = crate::updates::INSTALL_LOCK
         .lock()
         .map_err(|_| "Update installation lock poisoned".to_string())?;
+    #[cfg(target_os = "linux")]
+    if tauri::is_dev() {
+        DEV_RESTART_PENDING.store(true, std::sync::atomic::Ordering::Release);
+    } else {
+        spawn_detached_replacement()?;
+    }
+    #[cfg(not(target_os = "linux"))]
     spawn_detached_replacement()?;
     // The replacement waits for this PID, so tear down only after it has been
     // queued successfully. Clearing route metadata is essential: publishing

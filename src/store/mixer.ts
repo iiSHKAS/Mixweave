@@ -500,8 +500,8 @@ export const useMixerStore = create<MixerStore>((set, get) => ({
       // locally-set volume for any sink with a write still in flight instead
       // of blindly trusting this snapshot for it - both lanes, since Stream
       // has its own independent debounce key.
-      set((s) => ({
-        channels: channels.map((incoming) => {
+      set((s) => {
+        const reconciled = channels.map((incoming) => {
           const local = s.channels.find((c) => c.name === incoming.name);
           if (!local) return incoming;
           let next = incoming;
@@ -511,9 +511,13 @@ export const useMixerStore = create<MixerStore>((set, get) => ({
           if (pendingInvokes.has(`chstreamvol:${incoming.name}`)) {
             next = { ...next, stream_send_volume_percent: local.stream_send_volume_percent };
           }
-          return next;
-        }),
-      }));
+          return jsonEqual(local, next) ? local : next;
+        });
+        return reconciled.length === s.channels.length &&
+          reconciled.every((channel, index) => channel === s.channels[index])
+          ? s
+          : { channels: reconciled };
+      });
     } catch (e) {
       if (refreshVersion === profileRefreshVersion) set({ error: String(e) });
     }

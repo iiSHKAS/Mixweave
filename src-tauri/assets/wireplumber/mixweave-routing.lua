@@ -1,7 +1,6 @@
 -- Generated and installed by Mixweave. The route data is supplied dynamically
 -- through PipeWire metadata; this script only owns pre-link policy.
 
-local cutils = require ("common-utils")
 local lutils = require ("linking-utils")
 local log = Log.open_topic ("mixweave-routing")
 
@@ -11,8 +10,15 @@ local ROUTES_READY_KEY = "sonux.routes.ready.v1"
 local ROUTES_CLEAR_ACK = "cleared"
 local ROUTES_VERSION = 1
 
+local metadata_om = ObjectManager {
+  Interest {
+    type = "metadata",
+    Constraint { "metadata.name", "=", "default" },
+  },
+}
+
 local function read_routes ()
-  local metadata = cutils.get_default_metadata_object ()
+  local metadata = metadata_om:lookup ()
   if not metadata then
     return nil
   end
@@ -106,6 +112,7 @@ SimpleEventHook {
     EventInterest {
       Constraint { "event.type", "=", "metadata-changed" },
       Constraint { "metadata.name", "=", "default" },
+      Constraint { "event.subject.id", "=", "0" },
       Constraint { "event.subject.key", "=", ROUTES_KEY },
     },
   },
@@ -124,7 +131,7 @@ SimpleEventHook {
       end
     end
 
-    local metadata = cutils.get_default_metadata_object ()
+    local metadata = event:get_subject ()
     if metadata then
       metadata:set (0, ROUTES_ACK_KEY, "Spa:String", value or ROUTES_CLEAR_ACK)
     end
@@ -200,13 +207,13 @@ SimpleEventHook {
 -- before pre-link routing is actually active. A newly upgraded Mixweave
 -- keeps using its live-router fallback until the next login or
 -- session-manager restart.
-local ready_metadata = cutils.get_default_metadata_object ()
-if ready_metadata then
-  ready_metadata:set (0, ROUTES_READY_KEY, "Spa:String", "1")
+metadata_om:connect ("object-added", function (_, ready_metadata)
   local existing = ready_metadata:find (0, ROUTES_KEY)
   if existing and read_routes () then
     ready_metadata:set (0, ROUTES_ACK_KEY, "Spa:String", existing)
   elseif not existing then
     ready_metadata:set (0, ROUTES_ACK_KEY, "Spa:String", ROUTES_CLEAR_ACK)
   end
-end
+  ready_metadata:set (0, ROUTES_READY_KEY, "Spa:String", "1")
+end)
+metadata_om:activate ()

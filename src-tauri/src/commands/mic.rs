@@ -406,7 +406,7 @@ pub fn get_input_devices(state: State<'_, AppState>) -> Result<Vec<OutputDevice>
 }
 
 /// Applications currently recording from the processed microphone.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_mic_clients(state: State<'_, AppState>) -> Result<Vec<MicClient>, String> {
     snapshot_mic_clients(state.inner())
 }

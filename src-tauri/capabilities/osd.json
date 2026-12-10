@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "osd",
-  "description": "Capabilities for the click-through, always-on-top shortcut OSD window (X11 only)",
+  "description": "Capabilities for the click-through shortcut OSD window on X11 and layer-shell Wayland desktops",
   "windows": ["osd"],
   "permissions": [
     "core:event:default"

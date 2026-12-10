@@ -66,7 +66,7 @@ fn canonical_group_is_ignored(seen: &crate::persistence::seen::SeenApps, desktop
 }
 
 /// Current channel state (volume/mute as tracked by MixerState).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_virtual_devices(state: State<'_, AppState>) -> Result<Vec<VirtualSink>, String> {
     let _profile_operation = state.lock_profile_operation()?;
     let names = {
@@ -95,7 +95,7 @@ pub fn get_virtual_devices(state: State<'_, AppState>) -> Result<Vec<VirtualSink
 /// for the first time whose app has a saved assignment is moved onto its
 /// channel. Each stream is enforced once, so manual re-routing (here or in
 /// pavucontrol) isn't fought.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_app_streams(state: State<'_, AppState>) -> Result<Vec<AppStream>, String> {
     poll_app_streams(state.inner())
 }
@@ -382,7 +382,7 @@ pub(crate) fn poll_app_streams_locked(state: &AppState) -> Result<Vec<AppStream>
 }
 
 /// Physical output devices (everything that isn't one of our virtual sinks).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_output_devices(state: State<'_, AppState>) -> Result<Vec<OutputDevice>, String> {
     state
         .backend
@@ -706,7 +706,7 @@ pub fn get_channel_outputs(
 /// routed to right now (after explicit/default/fallback resolution). The UI
 /// shows this under "System default" so failover is visible. Empty on the
 /// pactl fallback, which can't report it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_resolved_outputs(
     state: State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, Option<String>>, String> {

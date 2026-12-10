@@ -1,11 +1,12 @@
 {
   "name": "mixweave",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.5.3",
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",
+    "dev:shortcut-fallback": "MIXWEAVE_SIMULATE_SHORTCUT_FAILURE=1 tauri dev",
     "build": "tsc --noEmit && vite build",
     "i18n:example": "node --experimental-strip-types scripts/generate-language-example.mjs",
     "icons:subset": "python3 scripts/subset-material-symbols.py",

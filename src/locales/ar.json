@@ -733,6 +733,24 @@
     "updates.error.other": "تعذّر إكمال التحديث.",
     "updates.error.details": "التفاصيل التقنية",
     "updates.restart": "إعادة التشغيل الآن (انقطاع صوت قصير)",
-    "updates.check": "فحص التحديث وتثبيته"
+    "updates.check": "فحص التحديث وتثبيته",
+    "shortcuts.fallback.title": "تفعيل الطريقة البديلة للاختصارات؟",
+    "shortcuts.fallback.description": "تعذّر تشغيل الاختصارات العامة. الدعم الحالي يشمل X11 عمومًا، وعلى Wayland يقتصر على GNOME.",
+    "shortcuts.fallback.permissionTitle": "صلاحية قراءة أجهزة لوحة المفاتيح",
+    "shortcuts.fallback.permission": "يسمح البديل بقراءة ضغطات لوحة المفاتيح حتى خارج البرنامج.",
+    "shortcuts.fallback.password": "عند الحاجة، سيطلب النظام كلمة مرور المسؤول لإعداد الصلاحية، عادةً مرة واحدة.",
+    "shortcuts.fallback.later": "يمكنك تفعيله لاحقًا من الإعدادات.",
+    "shortcuts.fallback.details": "التفاصيل",
+    "shortcuts.fallback.laterButton": "ليس الآن",
+    "shortcuts.fallback.enable": "تفعيل الطريقة البديلة",
+    "shortcuts.fallback.authorizing": "بانتظار التفويض…",
+    "shortcuts.fallback.setting": "الوصول البديل للوحة المفاتيح",
+    "shortcuts.fallback.settingDescription": "فشلت الطريقة الحالية. يمكنك تفعيل الوصول المباشر للوحة المفاتيح بعد موافقتك.",
+    "shortcuts.fallback.active": "نشط · يستمع للاختصارات العامة",
+    "shortcuts.fallback.waiting": "مفعّل · بانتظار الاختصارات أو الوصول للوحة المفاتيح",
+    "shortcuts.fallback.disconnected": "انقطع اتصال لوحة المفاتيح أو فُقدت صلاحية الوصول. بانتظار لوحة مفاتيح متاحة…",
+    "shortcuts.fallback.unsupported": "لا يوجد تكامل مدعوم للاختصارات العامة على بيئة Wayland الحالية. تسجيل اختصارات XWayland وحده يتيح تشغيلها داخل نافذة البرنامج فقط.",
+    "shortcuts.fallback.simulated": "محاكاة للتطوير: تم تجاوز الطريقة المعتادة للاختصارات عمدًا دون تغيير بيئة سطح المكتب. يستخدم البديل إدخال لوحة المفاتيح الفعلي، ولا تُحفظ قرارات الموافقة في هذه الجلسة.",
+    "shortcuts.fallback.permissionDetails": "تُمنح صلاحية القراءة لحسابك، ويمكن للعمليات الأخرى التي تعمل بحسابك استخدامها أيضًا. لا يحفظ Mixweave كتابتك أو يرسلها. تعطيل البديل يوقف الاستماع، وتبقى صلاحية النظام مثبتة."
   }
 }

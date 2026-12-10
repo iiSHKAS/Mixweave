@@ -1,0 +1,11 @@
+[package]
+name = "mixweave-release-signing"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+minisign = "0.8"
+base64 = "0.22"

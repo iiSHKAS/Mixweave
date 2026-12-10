@@ -1,3 +1,4 @@
+import { useShortcutFallback } from "../../store/shortcutFallback";
 import { UpdateSettings } from "../Updates";
 import { useEffect, useRef, useState, type CSSProperties, type ElementType, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -13,11 +14,13 @@ import { OSD_STYLES, useOsdStyle, type OsdStyle } from "../../store/osdStyle";
 import { OSD_POSITIONS, useOsdPosition, type OsdPosition } from "../../store/osdPosition";
 import { restartApplication, showOsd } from "../../hooks/useGlobalShortcuts";
 import { stashRestoreWarning } from "../../lib/restoreWarning";
+import { deviceLabels } from "../../lib/deviceLabels";
 import { useI18n, type TranslationKey } from "../../i18n";
 import { reloadLanguagePacks, type LanguagePackCatalog } from "../../languagePacks";
 import type { MeterMode, OutputDevice, ProfileAutomationConfig } from "../../types";
 import { Ms } from "../Icons";
 import { ConfirmModal } from "../ConfirmModal";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 import { HelpInfo } from "../HelpInfo";
 import { MenuItem } from "../MenuItem";
 import { Popover } from "../Popover";
@@ -258,18 +261,21 @@ function DeviceRow({
 }>) {
   const [open, setOpen] = useState(false);
   const currentDesc = devices.find((d) => d.name === current)?.description ?? current ?? "-";
+  const labels = deviceLabels(devices);
 
   return (
     <SettingRow icon={icon} title={title} description={sub}>
       <div style={{ position: "relative" }}>
         <button type="button" className="select device-select" onClick={() => setOpen((o) => !o)}>
-          <span className="device-select-name" title={currentDesc}>{currentDesc}</span>
+          <span className="device-select-name" title={currentDesc}>{current === null ? currentDesc : labels.get(current) ?? currentDesc}</span>
           <Ms name="expand_more" />
         </button>
         <Popover open={open} onClose={() => setOpen(false)} side="bottom" align="end">
           {devices.map((d) => (
             <MenuItem
               key={d.name}
+              className="device-choice"
+              title={d.description}
               icon={icon}
               selected={d.name === current}
               showCheck
@@ -278,7 +284,7 @@ function DeviceRow({
                 setOpen(false);
               }}
             >
-              {d.description}
+              <DeviceChoiceLabel device={d} label={labels.get(d.name)} />
             </MenuItem>
           ))}
         </Popover>
@@ -322,6 +328,7 @@ export function SettingsScreen() {
   const setLocalApiEnabled = useMixerStore((s) => s.setLocalApiEnabled);
   const meterMode = useMixerStore((s) => s.meterMode);
   const setMeterMode = useMixerStore((s) => s.setMeterMode);
+  const fallback = useShortcutFallback();
   const shortcutsEnabled = useShortcutSettings((s) => s.enabled);
   const shortcutBindings = useShortcutSettings((s) => s.bindings);
   const setShortcutsEnabled = useShortcutSettings((s) => s.setEnabled);
@@ -857,6 +864,19 @@ export function SettingsScreen() {
           >
             <Toggle on={shortcutsEnabled} onClick={() => setShortcutsEnabled(!shortcutsEnabled)} />
           </SettingRow>
+          {fallback.seen && <SettingRow
+            icon="admin_panel_settings"
+            title={t("shortcuts.fallback.setting")}
+            description={t(fallback.enabled
+              ? fallback.active ? "shortcuts.fallback.active" : "shortcuts.fallback.waiting"
+              : "shortcuts.fallback.settingDescription")}
+          >
+            <button className="select" disabled={fallback.busy} onClick={fallback.show}>
+              {t(fallback.enabled ? "shortcuts.fallback.details" : "shortcuts.fallback.enable")}
+            </button>
+            {fallback.enabled && <Toggle on onClick={fallback.disable} />}
+          </SettingRow>}
+          {fallback.seen && fallback.error && <p className="shortcut-fallback-error" role="alert">{fallback.error}</p>}
           {SHORTCUT_ROWS.map(({ action, label, icon }) => (
             <SettingRow sub as="label" className="shortcut-row" key={action} icon={icon} title={t(label)} disabled={!shortcutsEnabled}>
               <ShortcutRecorderInput

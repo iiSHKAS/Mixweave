@@ -1,6 +1,7 @@
 //! Quick control of the physical output/input devices from the Master strip:
 //! their real hardware level and mute, read and written through `pactl` so the
 //! value matches what the system mixer shows (not the node-level soft volume).
+use crate::audio::types::OutputDevice;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::process::Command;
@@ -10,6 +11,8 @@ use tauri::State;
 pub struct HardwareDevice {
     pub name: String,
     pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port_label: Option<String>,
     /// "output" (sink) or "input" (source).
     pub kind: &'static str,
     pub volume_percent: u8,
@@ -73,24 +76,29 @@ fn kind_args(kind: &str) -> Result<(&'static str, &'static str), String> {
 fn devices_of(
     state: &AppState,
     kind: &'static str,
-) -> Result<Vec<(String, String)>, String> {
-    let devices = if kind == "output" {
+) -> Result<Vec<OutputDevice>, String> {
+    if kind == "output" {
         state.backend.list_output_devices()
     } else {
         state.backend.list_input_devices()
     }
-    .map_err(|e| e.to_string())?;
-    Ok(devices.into_iter().map(|d| (d.name, d.description)).collect())
+    .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_hardware_devices(state: State<'_, AppState>) -> Result<Vec<HardwareDevice>, String> {
     let mut result = Vec::new();
     for kind in ["output", "input"] {
         let (_, default_cmd) = kind_args(kind)?;
         let default = pactl(&[default_cmd]).map(|s| s.trim().to_string()).unwrap_or_default();
         let levels = list_kind(kind)?;
-        for (name, description) in devices_of(&state, kind)? {
+        for OutputDevice {
+            name,
+            description,
+            port_label,
+            ..
+        } in devices_of(&state, kind)?
+        {
             let Some(node) = levels.iter().find(|n| n.name == name) else {
                 continue;
             };
@@ -99,6 +107,7 @@ pub fn get_hardware_devices(state: State<'_, AppState>) -> Result<Vec<HardwareDe
                 volume_percent: percent_of(node),
                 muted: node.mute,
                 description,
+                port_label,
                 name,
                 kind,
             });
@@ -108,7 +117,7 @@ pub fn get_hardware_devices(state: State<'_, AppState>) -> Result<Vec<HardwareDe
 }
 
 fn ensure_physical(state: &AppState, kind: &'static str, name: &str) -> Result<(), String> {
-    if devices_of(state, kind)?.iter().any(|(n, _)| n == name) {
+    if devices_of(state, kind)?.iter().any(|device| device.name == name) {
         Ok(())
     } else {
         Err("Not a physical audio device".into())

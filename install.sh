@@ -33,7 +33,7 @@ fi
 printf 'Building Mixweave...\n'
 npm ci
 npm run build
-cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+cargo build --release --locked --features tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
 
 bin_home=${XDG_BIN_HOME:-"$HOME/.local/bin"}
 data_home=${XDG_DATA_HOME:-"$HOME/.local/share"}

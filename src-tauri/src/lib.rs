@@ -12,6 +12,8 @@ mod profile_automation;
 mod state;
 mod update_install;
 mod updates;
+#[cfg(target_os = "linux")]
+mod wayland_window;
 
 // Narrow public surface for the dependency-free offline spatial comparison
 // binary. The application modules themselves remain private.
@@ -81,6 +83,9 @@ fn window_size_saver() -> WindowSizeSaver {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    wayland_window::configure_renderer();
+
     // A process created by Restart stays dormant until the previous instance
     // has released its PipeWire nodes and single-instance socket.
     commands::settings::wait_for_restart_parent();
@@ -116,7 +121,24 @@ pub fn run() {
     let backend_native = levels.is_some();
     let app_state = AppState::new(backend, backend_native);
 
-    let result = tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    if commands::linux_shortcuts::is_wayland()
+        && !commands::linux_shortcuts::is_gnome()
+        && wayland_window::needs_opaque_main_window()
+    {
+        if let Some(main) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == "main")
+        {
+            main.transparent = false;
+        }
+    }
+
+    let builder = tauri::Builder::default()
         // Must be the first plugin: a second process would otherwise create
         // duplicate virtual devices and split mic/audio links between them.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -261,6 +283,9 @@ pub fn run() {
             updates::set_auto_update,
             updates::check_and_install_update,
             commands::linux_shortcuts::detect_shortcut_backend,
+            commands::linux_shortcuts::shortcut_failure_simulated,
+            commands::input_shortcuts::sync_input_shortcuts,
+            commands::input_shortcuts::enable_input_shortcut_access,
             commands::linux_shortcuts::sync_gnome_shortcuts,
             commands::linux_shortcuts::show_gnome_osd,
         ])
@@ -279,6 +304,12 @@ pub fn run() {
             let minimized =
                 cold_start_shortcut.is_some() || std::env::args().any(|a| a == "--minimized");
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                if !commands::linux_shortcuts::is_gnome() {
+                    if let Err(error) = wayland_window::prepare(&window) {
+                        eprintln!("mixweave: could not configure the Wayland window: {error}");
+                    }
+                }
                 if let Some(size) = persistence::window::load() {
                     let _ = window.set_size(tauri::LogicalSize::new(
                         f64::from(size.width),
@@ -312,7 +343,8 @@ pub fn run() {
         // Close button hides to tray instead of quitting.
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(size)
-                if !window.is_maximized().unwrap_or(false)
+                if window.label() == "main"
+                    && !window.is_maximized().unwrap_or(false)
                     && !window.is_fullscreen().unwrap_or(false) =>
             {
                 let scale = window.scale_factor().unwrap_or(1.0).max(0.1);
@@ -338,8 +370,22 @@ pub fn run() {
                 }
             }
             _ => {}
-        })
-        .run(tauri::generate_context!());
+        });
+
+    #[cfg(target_os = "linux")]
+    if tauri::is_dev() {
+        match builder.build(context) {
+            Ok(app) => {
+                let exit_code = app.run_return(|_, _| {});
+                commands::settings::finish_dev_run(exit_code);
+            }
+            Err(error) => {
+                eprintln!("mixweave: fatal error while starting development mode: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
+    let result = builder.run(context);
 
     if let Err(e) = result {
         eprintln!("mixweave: fatal error while running tauri application: {e}");
@@ -425,7 +471,7 @@ fn spawn_level_emitter(handle: tauri::AppHandle, levels: Arc<LevelStore>) {
                 continue;
             }
             prev_all_zero = all_zero;
-            if handle.emit("levels", &payload).is_err() {
+            if handle.emit_to("main", "levels", &payload).is_err() {
                 // App is shutting down.
                 break;
             }
@@ -476,15 +522,23 @@ fn build_tray_menu(app: &tauri::AppHandle) -> Result<Menu<tauri::Wry>, Box<dyn s
 /// Rebuild the tray menu (called after anything that changes profiles or
 /// their active state).
 pub(crate) fn refresh_tray(app: &tauri::AppHandle) {
-    if let Some(tray) = app.tray_by_id("sink-tray") {
-        match build_tray_menu(app) {
-            Ok(menu) => {
-                if let Err(e) = tray.set_menu(Some(menu)) {
-                    eprintln!("mixweave: tray menu refresh failed: {e}");
+    let handle = app.clone();
+    // Profile commands can hold the profile operation lock on an API worker.
+    // Schedule GTK work so that worker can release the lock without waiting
+    // for the UI thread, which might itself be polling the mixer.
+    if let Err(e) = app.run_on_main_thread(move || {
+        if let Some(tray) = handle.tray_by_id("sink-tray") {
+            match build_tray_menu(&handle) {
+                Ok(menu) => {
+                    if let Err(e) = tray.set_menu(Some(menu)) {
+                        eprintln!("mixweave: tray menu refresh failed: {e}");
+                    }
                 }
+                Err(e) => eprintln!("mixweave: tray menu rebuild failed: {e}"),
             }
-            Err(e) => eprintln!("mixweave: tray menu rebuild failed: {e}"),
         }
+    }) {
+        eprintln!("mixweave: tray menu refresh could not be scheduled: {e}");
     }
 }
 

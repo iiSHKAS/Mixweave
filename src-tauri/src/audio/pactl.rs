@@ -50,6 +50,24 @@ struct PactlSink {
     mute: bool,
     #[serde(default)]
     volume: HashMap<String, PactlVolume>,
+    #[serde(default)]
+    properties: HashMap<String, serde_json::Value>,
+}
+
+impl From<PactlSink> for OutputDevice {
+    fn from(node: PactlSink) -> Self {
+        let port_label = node
+            .properties
+            .get("node.nick")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        Self {
+            index: node.index,
+            name: node.name,
+            description: node.description,
+            port_label,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -352,11 +370,7 @@ impl AudioBackend for PactlBackend {
         Ok(Self::list_sinks()?
             .into_iter()
             .filter(|s| !is_virtual_sink(&s.name))
-            .map(|s| OutputDevice {
-                index: s.index,
-                name: s.name,
-                description: s.description,
-            })
+            .map(OutputDevice::from)
             .collect())
     }
 
@@ -413,21 +427,11 @@ impl AudioBackend for PactlBackend {
     }
 
     fn list_input_devices(&self) -> Result<Vec<OutputDevice>, SinkError> {
-        #[derive(Deserialize)]
-        struct PactlSource {
-            index: u32,
-            name: String,
-            description: String,
-        }
-        let sources: Vec<PactlSource> = Self::query("sources")?;
+        let sources: Vec<PactlSink> = Self::query("sources")?;
         Ok(sources
             .into_iter()
             .filter(|s| !s.name.ends_with(".monitor"))
-            .map(|s| OutputDevice {
-                index: s.index,
-                name: s.name,
-                description: s.description,
-            })
+            .map(OutputDevice::from)
             .collect())
     }
 

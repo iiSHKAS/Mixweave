@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMixerStore } from "../../store/mixer";
 import { IconButton } from "../IconButton";
 import { Ms } from "../Icons";
 import { MenuItem } from "../MenuItem";
 import { Popover } from "../Popover";
 import { useI18n } from "../../i18n";
+import { deviceLabels } from "../../lib/deviceLabels";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 
 /**
  * Profile picker. Profiles are live-bound: every mixer change autosaves
@@ -24,6 +26,7 @@ export function ProfileMenu({
   const profiles = useMixerStore((s) => s.profiles);
   const activeProfile = useMixerStore((s) => s.activeProfile);
   const outputDevices = useMixerStore((s) => s.outputDevices);
+  const outputLabels = useMemo(() => deviceLabels(outputDevices), [outputDevices]);
   const loadProfile = useMixerStore((s) => s.loadProfile);
   const deleteProfile = useMixerStore((s) => s.deleteProfile);
   const setProfileTrigger = useMixerStore((s) => s.setProfileTrigger);
@@ -35,7 +38,7 @@ export function ProfileMenu({
 
   const triggerLabel = (device: string | null) => {
     if (!device) return null;
-    return outputDevices.find((d) => d.name === device)?.description ?? device;
+    return outputLabels.get(device) ?? device;
   };
 
   return (
@@ -112,6 +115,8 @@ export function ProfileMenu({
                   {outputDevices.map((d) => (
                     <MenuItem
                       key={d.name}
+                      className="device-choice"
+                      title={d.description}
                       icon="speaker"
                       selected={d.name === profile.trigger_device}
                       onClick={() => {
@@ -119,7 +124,7 @@ export function ProfileMenu({
                         setTriggerFor(null);
                       }}
                     >
-                      {d.description}
+                      <DeviceChoiceLabel device={d} label={outputLabels.get(d.name)} />
                     </MenuItem>
                   ))}
                 </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMixerStore } from "../../store/mixer";
 import { MAX_MIC_GAIN, MIC_LEVEL_KEY, MIC_DSP_DEFAULTS } from "../../types";
 import { useVolumeCeiling } from "../../store/volumeRange";
@@ -17,6 +17,8 @@ import { MicEqEditor } from "./MicEqEditor";
 import { Modal } from "../Modal";
 import { ConfirmModal } from "../ConfirmModal";
 import { useI18n } from "../../i18n";
+import { deviceLabels } from "../../lib/deviceLabels";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 
 export function MicScreen() {
   const { t } = useI18n();
@@ -28,6 +30,7 @@ export function MicScreen() {
   const selectMic = useMixerStore((s) => s.selectMic);
   const activeProfile = useMixerStore((s) => s.activeProfile);
   const inputDevices = useMixerStore((s) => s.inputDevices);
+  const inputLabels = useMemo(() => deviceLabels(inputDevices), [inputDevices]);
   const setMicChannelConfig = useMixerStore((s) => s.setMicChannelConfig);
   const addMicChannel = useMixerStore((s) => s.addMicChannel);
   const removeMicChannel = useMixerStore((s) => s.removeMicChannel);
@@ -62,7 +65,7 @@ export function MicScreen() {
   const deviceLabel =
     micConfig.input_device === null
       ? t("common.systemDefault")
-      : (currentDevice?.description ?? micConfig.input_device);
+      : (inputLabels.get(micConfig.input_device) ?? micConfig.input_device);
 
   return (
     <div className="content channel-page mic-content strip-accent-mic">
@@ -177,7 +180,7 @@ export function MicScreen() {
                 <div className="mic-input-picker">
                   <button type="button" className="select mic-device-select" onClick={() => setDeviceOpen((o) => !o)}>
                     <Ms name="settings_voice" />
-                    <span className="mic-device-name">{deviceLabel}</span>
+                    <span className="mic-device-name" title={currentDevice?.description}>{deviceLabel}</span>
                     <Ms name="expand_more" />
                   </button>
                   <Popover
@@ -199,6 +202,8 @@ export function MicScreen() {
                     {inputDevices.map((d) => (
                       <MenuItem
                         key={d.name}
+                        className="device-choice"
+                        title={d.description}
                         icon="mic"
                         selected={d.name === micConfig.input_device}
                         onClick={() => {
@@ -206,7 +211,7 @@ export function MicScreen() {
                           setDeviceOpen(false);
                         }}
                       >
-                        {d.description}
+                        <DeviceChoiceLabel device={d} label={inputLabels.get(d.name)} />
                       </MenuItem>
                     ))}
                   </Popover>
@@ -368,14 +373,14 @@ export function MicScreen() {
         <label className="modal-label" htmlFor="new-mic-device">{t("microphone.create.device")}</label>
         <div className="mic-create-picker">
           <button type="button" id="new-mic-device" className="select mic-create-select" onClick={() => setNewDeviceOpen((open) => !open)}>
-            <span>{newMicDevice === null ? t("common.systemDefault") : inputDevices.find((device) => device.name === newMicDevice)?.description ?? newMicDevice}</span>
+            <span>{newMicDevice === null ? t("common.systemDefault") : inputLabels.get(newMicDevice) ?? newMicDevice}</span>
             <Ms name="expand_more" />
           </button>
           <Popover open={newDeviceOpen} onClose={() => setNewDeviceOpen(false)} side="bottom" align="start">
             <MenuItem selected={newMicDevice === null} showCheck onClick={() => { setNewMicDevice(null); setNewDeviceOpen(false); }}>{t("common.systemDefault")}</MenuItem>
             {inputDevices.map((device) => (
-              <MenuItem key={device.name} selected={newMicDevice === device.name} showCheck onClick={() => { setNewMicDevice(device.name); setNewDeviceOpen(false); }}>
-                {device.description}
+              <MenuItem key={device.name} className="device-choice" title={device.description} selected={newMicDevice === device.name} showCheck onClick={() => { setNewMicDevice(device.name); setNewDeviceOpen(false); }}>
+                <DeviceChoiceLabel device={device} label={inputLabels.get(device.name)} />
               </MenuItem>
             ))}
           </Popover>

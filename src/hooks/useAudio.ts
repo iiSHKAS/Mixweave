@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { publishLevels, type Levels } from "../lib/liveMeters";
 import { useMixerStore } from "../store/mixer";
 
@@ -94,7 +95,7 @@ export function useAudio() {
   ]);
 
   useEffect(() => {
-    const unlisten = listen<Levels>("levels", (event) => {
+    const unlisten = getCurrentWebviewWindow().listen<Levels>("levels", (event) => {
       // Meter peaks bypass Zustand: changing a level must not re-render every
       // control and app list in its mixer strip.
       if (useMixerStore.getState().meterMode !== "off") publishLevels(event.payload);

@@ -59,6 +59,7 @@ export interface OutputDevice {
   index: number;
   name: string;
   description: string;
+  port_label?: string;
 }
 
 /** Visual-only VU meter refresh policy; audio processing is unaffected. */

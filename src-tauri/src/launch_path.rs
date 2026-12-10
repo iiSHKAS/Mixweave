@@ -10,17 +10,88 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
-/// The AppImage file when running from one, otherwise the executable.
+/// Use AppImage metadata only when this executable belongs to its APPDIR.
+/// Development processes can inherit both variables from an AppImage IDE.
 pub fn launch_path() -> io::Result<PathBuf> {
-    launch_path_from(std::env::var_os("APPIMAGE"), std::env::current_exe)
+    launch_path_from(
+        std::env::var_os("APPIMAGE"),
+        std::env::var_os("APPDIR"),
+        std::env::current_exe,
+    )
 }
 
 fn launch_path_from(
     appimage: Option<OsString>,
+    appdir: Option<OsString>,
     current_exe: impl FnOnce() -> io::Result<PathBuf>,
 ) -> io::Result<PathBuf> {
-    match appimage {
-        Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
-        _ => current_exe(),
+    let executable = current_exe()?;
+    if let (Some(image), Some(directory)) = (appimage, appdir) {
+        if !image.is_empty() && !directory.is_empty() {
+            let directory = PathBuf::from(directory);
+            let directory = directory.canonicalize().unwrap_or(directory);
+            let resolved = executable
+                .canonicalize()
+                .unwrap_or_else(|_| executable.clone());
+            if directory.is_absolute()
+                && directory.parent().is_some()
+                && resolved.starts_with(&directory)
+            {
+                return Ok(PathBuf::from(image));
+            }
+        }
+    }
+    Ok(executable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_build_ignores_parent_appimage_environment() {
+        let source = PathBuf::from("/projects/Sonux/target/debug/mixweave");
+        assert_eq!(
+            launch_path_from(
+                Some("/home/user/ignite_panel.appimage".into()),
+                Some("/tmp/.mount_ignite123".into()),
+                || Ok(source.clone()),
+            )
+            .unwrap(),
+            source
+        );
+    }
+
+    #[test]
+    fn packaged_binary_uses_its_persistent_appimage_path() {
+        let image = PathBuf::from("/home/user/Apps/Mixweave.AppImage");
+        assert_eq!(
+            launch_path_from(
+                Some(image.clone().into_os_string()),
+                Some("/tmp/.mount_mix123".into()),
+                || Ok("/tmp/.mount_mix123/usr/bin/mixweave".into()),
+            )
+            .unwrap(),
+            image
+        );
+    }
+
+    #[test]
+    fn missing_or_unrelated_appdir_keeps_real_executable() {
+        for directory in [
+            None,
+            Some("".into()),
+            Some("/".into()),
+            Some("/tmp/.mount_mix12".into()),
+        ] {
+            let source = PathBuf::from("/tmp/.mount_mix123/usr/bin/mixweave");
+            assert_eq!(
+                launch_path_from(Some("/other.AppImage".into()), directory, || Ok(
+                    source.clone()
+                ))
+                .unwrap(),
+                source
+            );
+        }
     }
 }

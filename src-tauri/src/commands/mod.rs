@@ -10,3 +10,4 @@ pub mod mic;
 pub mod profiles;
 pub mod routing;
 pub mod settings;
+pub mod input_shortcuts;

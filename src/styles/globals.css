@@ -3711,6 +3711,26 @@ body.dragging-app {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.device-choice .menu-item-label,
+.hw-panel .hw-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.device-choice-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: start;
+}
+.device-choice-description {
+  color: var(--fg-secondary);
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+.menu:has(.device-choice, .hw-panel) {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
 .menu-sep {
   height: 1px;
   background: var(--border-popover);
@@ -7010,3 +7030,15 @@ body.dragging-app {
 .hw-inline .hw-pct { width: 34px; font-size: 11px; }
 .hw-inline .hw-pick .ms { font-size: 15px; }
 .hw-inline .hw-mute .ms { font-size: 17px; }
+
+/* Uses the same modal, spacing and theme tokens as the mixer settings. */
+.shortcut-fallback-modal { --modal-w: 520px; }
+.shortcut-fallback-intro { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.shortcut-fallback-icon { color: var(--accent); padding-top: var(--sp-2); }
+.shortcut-fallback-permission { display: flex; gap: var(--sp-3); padding: var(--sp-4); margin-block: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); font-size: 13px; line-height: 1.6; }
+.shortcut-fallback-permission > .ms { color: var(--accent); flex-shrink: 0; }
+.shortcut-fallback-permission p { margin: var(--sp-2) 0 0; color: var(--fg-muted); }
+.shortcut-fallback-details { font-size: 12px; color: var(--fg-muted); overflow-wrap: anywhere; }
+.shortcut-fallback-details summary { cursor: pointer; }
+.shortcut-fallback-error { font-size: 12px; line-height: 1.6; color: var(--danger); overflow-wrap: anywhere; }
+.shortcut-fallback-modal .modal-btns { flex-wrap: wrap; }

@@ -4,10 +4,13 @@ import { useMixerStore } from "../../store/mixer";
 import { Ms } from "../Icons";
 import { Popover } from "../Popover";
 import { useI18n } from "../../i18n";
+import { deviceLabels } from "../../lib/deviceLabels";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 
 interface HardwareDevice {
   name: string;
   description: string;
+  port_label?: string;
   kind: "output" | "input";
   volume_percent: number;
   muted: boolean;
@@ -68,7 +71,7 @@ export function HardwareDevices() {
   const inputActive = (d: HardwareDevice) =>
     micConfig ? (micConfig.input_device ?? null) === d.name || (micConfig.input_device == null && d.is_default) : false;
 
-  const row = (d: HardwareDevice, active: boolean, closePicker?: () => void) => {
+  const row = (d: HardwareDevice, label: string, active: boolean, closePicker?: () => void) => {
     const kind = d.kind;
     return (
       <div key={d.name} className={"hw-row" + (active ? " active" : "")}>
@@ -76,7 +79,7 @@ export function HardwareDevices() {
           type="button"
           className="hw-pick"
           aria-pressed={active}
-          title={t(kind === "output" ? "mixer.hardware.useOutput" : "mixer.hardware.useInput")}
+          title={`${t(kind === "output" ? "mixer.hardware.useOutput" : "mixer.hardware.useInput")} — ${d.description || label}`}
           onClick={() => {
             if (kind === "output") void setAllOutputs(d.name);
             else void setMicConfig({ input_device: d.name });
@@ -84,13 +87,15 @@ export function HardwareDevices() {
           }}
         >
           <Ms name={active ? "radio_button_checked" : "radio_button_unchecked"} />
-          <span className="hw-name">{d.description}</span>
+          <span className="hw-name">
+            {closePicker ? <DeviceChoiceLabel device={d} label={label} /> : label}
+          </span>
         </button>
         <div className="hw-level">
           <button
             type="button"
             className="hw-mute"
-            aria-label={t(d.muted ? "mixer.hardware.unmute" : "mixer.hardware.mute", { device: d.description })}
+            aria-label={t(d.muted ? "mixer.hardware.unmute" : "mixer.hardware.mute", { device: label })}
             onClick={() => toggleMute(d)}
           >
             <Ms name={d.muted ? (kind === "output" ? "volume_off" : "mic_off") : kind === "output" ? "volume_up" : "mic"} />
@@ -100,7 +105,7 @@ export function HardwareDevices() {
             min={0}
             max={100}
             value={Math.min(100, d.volume_percent)}
-            aria-label={t("mixer.hardware.level", { device: d.description })}
+            aria-label={t("mixer.hardware.level", { device: label })}
             onChange={(e) => setVolume(d, Number(e.target.value))}
           />
           <span className={"hw-pct" + (d.volume_percent < 100 && !d.muted ? " low" : "")} dir="ltr">{d.volume_percent}%</span>
@@ -115,6 +120,7 @@ export function HardwareDevices() {
     const isActive = kind === "output" ? outputActive : inputActive;
     const rank = (d: HardwareDevice) => (isActive(d) ? 0 : d.is_default ? 1 : 2);
     const list = devices.filter((d) => d.kind === kind).sort((a, b) => rank(a) - rank(b));
+    const labels = deviceLabels(list);
     const label = t(`mixer.hardware.${kind}s`);
     const open = openKind === kind;
     return (
@@ -131,9 +137,9 @@ export function HardwareDevices() {
           {list.length > 1 && <span className="hw-count">{list.length}</span>}
           <Ms name="expand_more" />
         </button>
-        {list.length === 0 ? <div className="hw-empty">{t("mixer.hardware.none")}</div> : row(list[0], isActive(list[0]))}
+        {list.length === 0 ? <div className="hw-empty">{t("mixer.hardware.none")}</div> : row(list[0], labels.get(list[0].name)!, isActive(list[0]))}
         <Popover open={open} onClose={() => setOpenKind(null)} side="top" align="center" style={{ minWidth: 280 }}>
-          <div className="hw-panel">{list.map((d) => row(d, isActive(d), () => setOpenKind(null)))}</div>
+          <div className="hw-panel">{list.map((d) => row(d, labels.get(d.name)!, isActive(d), () => setOpenKind(null)))}</div>
         </Popover>
       </div>
     );

@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMixerStore } from "../../store/mixer";
 import { MenuItem } from "../MenuItem";
 import { Ms } from "../Icons";
 import { Popover } from "../Popover";
 import { useI18n } from "../../i18n";
+import { deviceLabels } from "../../lib/deviceLabels";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 
 function inputIcon(description: string): string {
   const value = description.toLowerCase();
@@ -22,9 +24,10 @@ export function InputSelect({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const inputDevices = useMixerStore((state) => state.inputDevices);
+  const labels = useMemo(() => deviceLabels(inputDevices), [inputDevices]);
   const current = value === null ? null : inputDevices.find((device) => device.name === value);
   const label = value === null ? t("common.systemDefault") : current?.description ?? value;
-  const shortLabel = value === null ? t("mixer.output.default") : label.split(" ")[0];
+  const shortLabel = value === null ? t("mixer.output.default") : labels.get(value) ?? value;
 
   return (
     <div className="strip-input-select" style={{ position: "relative" }}>
@@ -53,6 +56,8 @@ export function InputSelect({
         {inputDevices.map((device) => (
           <MenuItem
             key={device.name}
+            className="device-choice"
+            title={device.description}
             icon={inputIcon(device.description)}
             selected={device.name === value}
             showCheck
@@ -61,7 +66,7 @@ export function InputSelect({
               setOpen(false);
             }}
           >
-            {device.description}
+            <DeviceChoiceLabel device={device} label={labels.get(device.name)} />
           </MenuItem>
         ))}
       </Popover>

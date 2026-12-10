@@ -98,14 +98,18 @@ Mixweave requires **PipeWire** with **PulseAudio compatibility**, **WirePlumber 
 
 **Global shortcuts & volume overlays**
 
-| Desktop session | Support |
-| :--- | :--- |
-| **X11** | Supported |
-| **GNOME on Wayland** | Supported |
-| **KDE Plasma on Wayland** | Planned |
-| **Other Wayland desktops** | Not currently supported |
+| Desktop session | Global shortcuts | Volume overlays |
+| :--- | :--- | :--- |
+| **X11** | Native | X11 |
+| **GNOME on Wayland** | GNOME custom shortcuts | Bundled GNOME Shell extension |
+| **KDE Plasma and other Wayland compositors with Layer Shell** | Opt-in input fallback | GTK Layer Shell |
+| **Other Wayland desktops** | Opt-in input fallback | — |
 
 GNOME overlays use a bundled Shell extension. You may need to log out and back in after its first installation or an update.
+
+Layer Shell overlays require the optional GTK 3 runtime library, packaged as `libgtk-layer-shell0` on Debian/Ubuntu or `gtk-layer-shell` on Fedora/Arch. The mixer and application routing use PipeWire on every desktop.
+
+Wayland desktops use a desktop launcher to identify the mixer and show its taskbar icon. The system packages and `install.sh` provide one. On Plasma, a standalone copy also registers a per-user launcher when needed.
 
 ---
 

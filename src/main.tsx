@@ -13,7 +13,7 @@ import "./styles/globals.css";
 bootTheme();
 
 // overlay.rs opens a second, dedicated window at "index.html?osd=1" for the
-// system-wide shortcut popup (X11 only - see overlay.rs for why). It renders
+// system-wide shortcut popup on X11 and layer-shell Wayland. It renders
 // only the popup itself, no app chrome, and needs none of the language-pack
 // or profile bootstrapping the main window does.
 const isOsdWindow = new URLSearchParams(window.location.search).has("osd");

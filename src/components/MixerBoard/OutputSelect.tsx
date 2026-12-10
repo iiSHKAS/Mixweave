@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { useMixerStore } from "../../store/mixer";
 import { Ms } from "../Icons";
@@ -6,6 +6,8 @@ import { MenuItem } from "../MenuItem";
 import { Popover } from "../Popover";
 import { Toggle } from "../Toggle";
 import { useI18n } from "../../i18n";
+import { deviceLabels } from "../../lib/deviceLabels";
+import { DeviceChoiceLabel } from "../DeviceChoiceLabel";
 
 interface OutputSelectProps {
   /** Selected output node name; null = follow system default. */
@@ -49,6 +51,7 @@ export function OutputSelect({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const outputDevices = useMixerStore((s) => s.outputDevices);
+  const labels = useMemo(() => deviceLabels(outputDevices), [outputDevices]);
 
   const current = value === null ? null : outputDevices.find((d) => d.name === value);
   // While following the default, the device it currently resolves to (so the
@@ -63,13 +66,8 @@ export function OutputSelect({
   else if (resolvedDevice) label = t("mixer.output.systemResolved", { device: resolvedDevice.description });
   else label = t("common.systemDefault");
 
-  // Compact footer label: a single meaningful word that fits a 122px strip.
-  // Following default shows the live device so the user sees where it lands.
-  let shortLabel: string;
-  if (mixed) shortLabel = t("mixer.output.mixed");
-  else if (value !== null) shortLabel = label.split(" ")[0];
-  else if (resolvedDevice) shortLabel = resolvedDevice.description.split(" ")[0];
-  else shortLabel = t("mixer.output.default");
+  const portLabel = shown ? labels.get(shown.name) : value ?? undefined;
+  const shortLabel = mixed ? t("mixer.output.mixed") : portLabel ?? t("mixer.output.default");
 
   const items = (
     <>
@@ -87,6 +85,8 @@ export function OutputSelect({
       {outputDevices.map((d) => (
         <MenuItem
           key={d.name}
+          className="device-choice"
+          title={d.description}
           icon={deviceIcon(d.description)}
           selected={!mixed && d.name === value}
           showCheck
@@ -95,7 +95,7 @@ export function OutputSelect({
             setOpen(false);
           }}
         >
-          {d.description}
+          <DeviceChoiceLabel device={d} label={labels.get(d.name)} />
         </MenuItem>
       ))}
       {onFailoverChange && !mixed && (
@@ -144,9 +144,11 @@ export function OutputSelect({
 
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" className="out-pill" onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="out-pill" title={label} onClick={() => setOpen((o) => !o)}>
         <Ms name={shown ? deviceIcon(shown.description) : "speaker_group"} />
-        <span>{label}</span>
+        <span>{!mixed && portLabel
+          ? value === null ? t("mixer.output.systemResolved", { device: portLabel }) : portLabel
+          : label}</span>
         <Ms name="expand_more" className="chev" />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} side="bottom" align="start" style={popoverStyle}>

@@ -1,0 +1,187 @@
+[
+  {
+    "test": "packaged application version",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "native PipeWire backend",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "catalog",
+    "ok": true,
+    "seconds": 0.001
+  },
+  {
+    "test": "complete profile snapshot",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "get_hardware_devices",
+    "ok": true,
+    "seconds": 0.01
+  },
+  {
+    "test": "get_default_devices",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "get_mic_configs",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "get_prefs",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "list_profiles",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "list_buses",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "get_profile_automation",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "get_profile_automation_status",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "list_running_applications",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "channel volume 35",
+    "ok": true,
+    "seconds": 0.007
+  },
+  {
+    "test": "channel volume 40",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "channel volume 30",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "channel volume 100",
+    "ok": true,
+    "seconds": 0.006
+  },
+  {
+    "test": "per-strip amplification limits and enabled 150 percent",
+    "ok": true,
+    "seconds": 0.05
+  },
+  {
+    "test": "channel mute True",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "channel mute False",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "channel output pin",
+    "ok": true,
+    "seconds": 0.01
+  },
+  {
+    "test": "channel output default",
+    "ok": true,
+    "seconds": 0.012
+  },
+  {
+    "test": "default output",
+    "ok": true,
+    "seconds": 0.101
+  },
+  {
+    "test": "default input",
+    "ok": true,
+    "seconds": 0.0
+  },
+  {
+    "test": "physical output level and mute",
+    "ok": true,
+    "seconds": 0.043
+  },
+  {
+    "test": "microphone gain mute and input",
+    "ok": true,
+    "seconds": 0.024
+  },
+  {
+    "test": "master mix level and mute",
+    "ok": true,
+    "seconds": 0.032
+  },
+  {
+    "test": "disabled streamer mode rejects writes without changes",
+    "ok": true,
+    "seconds": 0.006
+  },
+  {
+    "test": "stream volume follows channel amplification choice",
+    "ok": true,
+    "seconds": 0.006
+  },
+  {
+    "test": "stream send level",
+    "ok": true,
+    "seconds": 0.005
+  },
+  {
+    "test": "stream send mute",
+    "ok": true,
+    "seconds": 0.006
+  },
+  {
+    "test": "channel lifecycle",
+    "ok": true,
+    "seconds": 0.091
+  },
+  {
+    "test": "physical input level and mute",
+    "ok": true,
+    "seconds": 0.046
+  },
+  {
+    "test": "EQ and preset lifecycle",
+    "ok": true,
+    "seconds": 0.013
+  },
+  {
+    "test": "live application routing and volume",
+    "ok": true,
+    "seconds": 0.241
+  },
+  {
+    "test": "streamer mode on/off",
+    "ok": true,
+    "seconds": 0.009
+  },
+  {
+    "test": "profile lifecycle and stale-write protection",
+    "ok": true,
+    "seconds": 0.058
+  }
+]

@@ -292,6 +292,7 @@ struct State {
     /// Last routing payload requested by the command layer. Retained across a
     /// WirePlumber restart so a rebound default metadata object is republished.
     app_route_metadata: Option<String>,
+    observed_app_route_metadata: Option<String>,
     /// Last route token explicitly acknowledged by Mixweave's WirePlumber hook.
     /// A server-side metadata write alone is not a cross-client barrier.
     acknowledged_app_route: Option<String>,
@@ -794,13 +795,14 @@ fn on_global(
             };
             {
                 let mut s = state.borrow_mut();
+                s.observed_app_route_metadata = None;
                 s.acknowledged_app_route = None;
                 s.app_route_policy_ready = false;
             }
             let state_m = state.clone();
             let listener = metadata
                 .add_listener_local()
-                .property(move |_subject, key, _type, value| {
+                .property(move |subject, key, _type, value| {
                     // values are JSON like {"name":"alsa_output...."}
                     let parse_name = |v: Option<&str>| {
                         v.and_then(|v| {
@@ -811,9 +813,16 @@ fn on_global(
                                 .map(str::to_string)
                         })
                     };
-                    if key == Some(crate::persistence::wireplumber::ROUTES_READY_METADATA_KEY) {
+                    if subject == 0
+                        && key == Some(crate::persistence::wireplumber::ROUTES_METADATA_KEY)
+                    {
+                        state_m.borrow_mut().observed_app_route_metadata = value.map(str::to_owned);
+                    } else if subject == 0
+                        && key == Some(crate::persistence::wireplumber::ROUTES_READY_METADATA_KEY)
+                    {
                         state_m.borrow_mut().app_route_policy_ready = value == Some("1");
-                    } else if key == Some(crate::persistence::wireplumber::ROUTES_ACK_METADATA_KEY)
+                    } else if subject == 0
+                        && key == Some(crate::persistence::wireplumber::ROUTES_ACK_METADATA_KEY)
                     {
                         if let Some(value) = value {
                             let replies = {
@@ -2044,6 +2053,7 @@ fn handle_cmd(state: &Rc<RefCell<State>>, registry: &RegistryRc, cmd: Cmd) {
                 .map(|n| OutputDevice {
                     index: n.id,
                     name: n.props.get("node.name").cloned().unwrap_or_default(),
+                    port_label: n.props.get("node.nick").cloned(),
                     description: n
                         .props
                         .get("node.description")
@@ -2819,6 +2829,7 @@ fn handle_cmd(state: &Rc<RefCell<State>>, registry: &RegistryRc, cmd: Cmd) {
                 .map(|n| OutputDevice {
                     index: n.id,
                     name: n.props.get("node.name").cloned().unwrap_or_default(),
+                    port_label: n.props.get("node.nick").cloned(),
                     description: n
                         .props
                         .get("node.description")
@@ -2969,22 +2980,7 @@ fn handle_cmd(state: &Rc<RefCell<State>>, registry: &RegistryRc, cmd: Cmd) {
             let expected = value
                 .clone()
                 .unwrap_or_else(|| crate::persistence::wireplumber::ROUTES_CLEAR_ACK.to_string());
-            if s.app_route_metadata == value
-                && s.acknowledged_app_route.as_deref() == Some(expected.as_str())
-            {
-                let _ = reply.send(Ok(()));
-                return;
-            }
-            if s.app_route_metadata == value {
-                if let Some((_, replies)) = s
-                    .pending_app_route_acks
-                    .iter_mut()
-                    .find(|(token, _)| token == &expected)
-                {
-                    replies.push(reply);
-                    return;
-                }
-            } else {
+            if s.app_route_metadata != value {
                 for (_, replies) in s.pending_app_route_acks.drain(..) {
                     for pending in replies {
                         let _ = pending.send(Err(SinkError::Config(
@@ -2993,7 +2989,22 @@ fn handle_cmd(state: &Rc<RefCell<State>>, registry: &RegistryRc, cmd: Cmd) {
                     }
                 }
                 s.app_route_metadata = value;
-                s.acknowledged_app_route = None;
+            }
+            // A replacement process can encounter a route map WirePlumber
+            // already acknowledged. Writing it again emits no change event.
+            if s.observed_app_route_metadata == s.app_route_metadata
+                && s.acknowledged_app_route.as_deref() == Some(expected.as_str())
+            {
+                let _ = reply.send(Ok(()));
+                return;
+            }
+            if let Some((_, replies)) = s
+                .pending_app_route_acks
+                .iter_mut()
+                .find(|(token, _)| token == &expected)
+            {
+                replies.push(reply);
+                return;
             }
 
             if !s.app_route_policy_ready {

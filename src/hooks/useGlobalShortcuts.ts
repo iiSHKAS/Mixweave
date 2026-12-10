@@ -1,3 +1,4 @@
+import { useShortcutFallback } from "../store/shortcutFallback";
 import { useEffect } from "react";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { invoke } from "@tauri-apps/api/core";
@@ -34,6 +35,8 @@ function isShortcutAction(value: string): value is ShortcutAction {
 }
 
 let restartPending = false;
+// Serialize native registration and teardown across React effect lifetimes.
+let shortcutSetupQueue: Promise<void> = Promise.resolve();
 
 function currentTranslation(key: Parameters<typeof translate>[1], variables: Parameters<typeof translate>[2] = {}) {
   return translate(document.documentElement.lang || "en", key, variables);
@@ -57,13 +60,8 @@ function busDisplayLabel(bus: { name: string; label: string }): string {
   return bus.name === MASTER_BUS ? currentTranslation("mixer.group.master") : bus.label;
 }
 
-/** Broadcasts to every window - the dedicated X11 overlay window and/or the
- * main window's in-window fallback both just listen for this same event
- * (see ShortcutOsd.tsx) - plus, on GNOME/Wayland, nudges the GNOME Shell
- * extension that draws the real system-wide popup there (see
- * gnome_osd_extension.rs). A failure on that second path is expected right
- * after a first install, before GNOME has noticed the new extension, so
- * it's swallowed rather than surfaced as an app error. */
+/** The X11 and layer-shell overlays listen for this event. GNOME on Wayland
+ * draws through the Shell extension once GNOME has loaded it. */
 export function showOsd(payload: ShortcutOsdPayload) {
   if (!useMixerStore.getState().overlayEnabled) return;
   void emit("shortcut-osd", payload);
@@ -187,6 +185,8 @@ function runShortcut(action: string) {
 }
 
 export function useGlobalShortcuts() {
+  const fallbackEnabled = useShortcutFallback((state) => state.enabled);
+  const fallbackRevision = useShortcutFallback((state) => state.revision);
   const enabled = useShortcutSettings((state) => state.enabled);
   const bindings = useShortcutSettings((state) => state.bindings);
   const channelBindings = useChannelShortcuts((state) => state.byChannel);
@@ -219,14 +219,14 @@ export function useGlobalShortcuts() {
     };
   }, []);
 
-  // GNOME re-invokes our own binary from a system-wide keybinding; the
-  // running instance receives that as a "mixweave://shortcut" event (see
-  // lib.rs's single-instance callback) instead of a plugin callback.
+  // GNOME calls our single-instance D-Bus endpoint directly; its callback
+  // relays the action as a "mixweave://shortcut" event (see lib.rs).
+  // The full binary is launched only if the direct relay is unavailable.
   useEffect(() => {
     let disposed = false;
     let disposeListener: (() => void) | undefined;
     void listen<string>("mixweave://shortcut", (event) => {
-      if (!useShortcutSettings.getState().enabled) return;
+      if (!useShortcutSettings.getState().enabled || useShortcutFallback.getState().enabled) return;
       runShortcut(event.payload);
     }).then((unlisten) => {
       if (disposed) unlisten();
@@ -238,81 +238,111 @@ export function useGlobalShortcuts() {
     };
   }, []);
 
+  // The alternative uses a distinct event so late events from a stopped
+  // listener cannot run after it has been disabled.
   useEffect(() => {
-    if (!enabled) {
-      // Best-effort: drop any GNOME custom keybindings from a previous
-      // session so a disabled toggle actually stops the shortcuts.
-      void invoke<ShortcutBackend>("detect_shortcut_backend")
-        .then((backend) => backend === "gnome_wayland" && invoke("sync_gnome_shortcuts", { enabled: false, bindings: {} }))
-        .catch(() => {});
-      return;
-    }
+    const action = listen<string>("mixweave://input-shortcut", (event) => {
+      if (useShortcutSettings.getState().enabled && useShortcutFallback.getState().enabled) {
+        runShortcut(event.payload);
+      }
+    });
+    const availability = listen<boolean>("input-shortcuts-available", (event) => {
+      if (useShortcutFallback.getState().enabled) {
+        useShortcutFallback.setState({ active: event.payload,
+          error: event.payload ? "" : currentTranslation("shortcuts.fallback.disconnected") });
+      }
+    });
+    return () => { void action.then((fn) => fn()); void availability.then((fn) => fn()); };
+  }, []);
 
-    const entries: [string, string][] = [
-      ...(Object.entries(bindings) as [ShortcutAction, string][]).filter(([, shortcut]) => shortcut.length > 0),
-      ...allChannelShortcutEntries(channelBindings),
-    ];
-    const normalized = entries.map(([, shortcut]) => shortcut.toLowerCase());
-    if (new Set(normalized).size !== normalized.length) {
-      useMixerStore.setState({ error: currentTranslation("errors.shortcutsDuplicate") });
-      return;
-    }
-
+  useEffect(() => {
     let disposed = false;
     const registered: string[] = [];
-
     const setup = async () => {
-      const backend = await invoke<ShortcutBackend>("detect_shortcut_backend").catch(
-        (): ShortcutBackend => "x11",
-      );
       if (disposed) return;
+      const backend = await invoke<ShortcutBackend>("detect_shortcut_backend").catch(
+        (): ShortcutBackend => "unsupported",
+      );
+      const simulated = await invoke<boolean>("shortcut_failure_simulated").catch(() => false);
+      if (disposed) return;
+      if (simulated && !useShortcutFallback.getState().simulation) {
+        // Start fresh for this test session without overwriting real consent.
+        useShortcutFallback.getState().startSimulation();
+        return;
+      }
       lastDetectedBackend = backend;
-
-      // Wayland/GNOME: the plugin's X11 grab only fires while our own
-      // window has focus. Drive GNOME's own custom-keybinding mechanism
-      // instead, which fires system-wide regardless of GNOME version.
-      if (backend === "gnome_wayland") {
+      await invoke("sync_input_shortcuts", { enabled: false, bindings: {} });
+      useShortcutFallback.setState({ active: false });
+      const entries: [string, string][] = [
+        ...(Object.entries(bindings) as [ShortcutAction, string][]).filter(([, shortcut]) => shortcut.length > 0),
+        ...allChannelShortcutEntries(channelBindings),
+      ];
+      const normalized = entries.map(([, shortcut]) => shortcut.toLowerCase());
+      const duplicates = new Set(normalized).size !== normalized.length;
+      if (backend === "gnome_wayland" && (!enabled || fallbackEnabled || simulated || entries.length === 0 || duplicates)) {
+        // Clear only when leaving the native path. Removing and immediately
+        // recreating the same dconf paths races GNOME's async key-grab updates.
+        await invoke("sync_gnome_shortcuts", { enabled: false, bindings: {} });
+      }
+      if (disposed || !enabled || entries.length === 0) return;
+      if (duplicates) {
+        useMixerStore.setState({ error: currentTranslation("errors.shortcutsDuplicate") });
+        return;
+      }
+      if (fallbackEnabled) {
         try {
-          await invoke("sync_gnome_shortcuts", {
-            enabled,
-            bindings: Object.fromEntries(entries),
-          });
+          await invoke("sync_input_shortcuts", { enabled: true, bindings: Object.fromEntries(entries) });
+          if (!disposed) useShortcutFallback.setState({ active: true, error: "" });
         } catch (cause) {
-          if (!disposed) {
-            useMixerStore.setState({
-              error: currentTranslation("errors.shortcutsRegistration", { shortcuts: String(cause) }),
-            });
-          }
+          if (!disposed) useShortcutFallback.setState({ active: false, error: String(cause), open: true });
         }
         return;
       }
-
+      if (simulated) {
+        useShortcutFallback.getState().failed(currentTranslation("shortcuts.fallback.simulated"));
+        return;
+      }
+      if (backend === "unsupported") {
+        // XWayland registration can succeed but is focus-only. Its success
+        // does not demonstrate compositor-wide shortcuts on this desktop.
+        useShortcutFallback.getState().failed(currentTranslation("shortcuts.fallback.unsupported"));
+        return;
+      }
+      if (backend === "gnome_wayland") {
+        try {
+          await invoke("sync_gnome_shortcuts", { enabled: true, bindings: Object.fromEntries(entries) });
+        } catch (cause) {
+          if (!disposed) useShortcutFallback.getState().failed(String(cause));
+        }
+        return;
+      }
       const failed: string[] = [];
       for (const [action, shortcut] of entries) {
+        if (disposed) break;
         try {
           await register(shortcut, (event) => {
-            if (event.state === "Pressed") runShortcut(action);
+            if (!disposed && useShortcutSettings.getState().enabled && event.state === "Pressed") runShortcut(action);
           });
-          if (disposed) {
-            await unregister(shortcut);
-            return;
-          }
           registered.push(shortcut);
-        } catch {
-          failed.push(shortcut);
-        }
+        } catch { failed.push(shortcut); }
       }
       if (!disposed && failed.length > 0) {
-        useMixerStore.setState({
-          error: currentTranslation("errors.shortcutsRegistration", { shortcuts: failed.join(", ") }),
-        });
+        useShortcutFallback.getState().failed(currentTranslation("errors.shortcutsRegistration", { shortcuts: failed.join(", ") }));
       }
     };
-
-    void setup();
+    shortcutSetupQueue = shortcutSetupQueue.then(setup).catch((cause) => {
+      if (!disposed && enabled) {
+        if (fallbackEnabled) useShortcutFallback.setState({ active: false, error: String(cause), open: true });
+        else useShortcutFallback.getState().failed(String(cause));
+      }
+    });
     return () => {
       disposed = true;
-      if (registered.length > 0) void unregister(registered).catch(() => {});
+      shortcutSetupQueue = shortcutSetupQueue.then(async () => {
+        if (registered.length > 0) await unregister(registered).catch(() => {});
+        await invoke("sync_input_shortcuts", { enabled: false, bindings: {} }).catch(() => {});
+        useShortcutFallback.setState({ active: false });
+      });
     };
-  }, [enabled, bindings, channelBindings]);
+  }, [enabled, bindings, channelBindings, fallbackEnabled, fallbackRevision]);
 }

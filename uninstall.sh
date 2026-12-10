@@ -14,9 +14,11 @@ rm -f -- \
   "$bin_home/mixweave" \
   "$bin_home/sonux" \
   "$data_home/applications/$app_id.desktop" \
+  "$data_home/applications/$app_id.Local.desktop" \
   "$data_home/icons/hicolor/128x128/apps/$app_id.png" \
   "$data_home/icons/hicolor/256x256/apps/$app_id.png" \
   "$data_home/icons/hicolor/512x512/apps/$app_id.png" \
+  "$data_home/icons/hicolor/512x512/apps/$app_id.Local.png" \
   "$data_home/doc/mixweave/GPL-3.0.txt" \
   "$data_home/doc/mixweave/THIRD_PARTY_NOTICES.md" \
   "$data_home/doc/mixweave/FIRA_CODE_LICENSE.txt" \

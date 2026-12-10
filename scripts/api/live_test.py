@@ -81,7 +81,7 @@ try:
         rejected('volume_limit_exceeded','set_channel_volume',sink_name='sink_media',volume=151)
         rpc('set_channel_volume',sink_name='sink_media',volume=100)
         rpc('set_bus_volume',name='sink_stream',volume=150)
-        equal(rpc('get_bus',name='sink_stream')['volume_percent'],100)
+        equal(next(bus for bus in rpc('list_buses') if bus['name']=='sink_stream')['volume_percent'],100)
         config=rpc('get_mic_config');config['gain_percent']=150
         rejected('volume_limit_exceeded','set_mic_config',config=config)
     check('per-strip amplification limits and enabled 150 percent',volume_policy_test)
@@ -155,7 +155,7 @@ try:
     def routing_test():
         import subprocess
         with open('/dev/zero','rb') as silence:
-            process=subprocess.Popen(['pw-cat','--playback','--target',game,'--properties','application.name=MixweaveAPITest','-'],stdin=silence,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            process=subprocess.Popen(['pw-cat','--playback','--raw','--target',game,'--properties','application.name=MixweaveAPITest','-'],stdin=silence,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
                 for _ in range(30):
                     streams=rpc('get_app_streams')
